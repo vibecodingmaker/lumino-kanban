@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lumino Kanban Board</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            color: #fff;
+        }
+        
+        /* Header */
+        .header {
+            background: rgba(255,255,255,0.05);
+            padding: 20px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .header h1 {
+            font-size: 1.8em;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        
+        .header-stats {
+            display: flex;
+            gap: 30px;
+        }
+        
+        .stat {
+            text-align: center;
+        }
+        
+        .stat-value {
+            font-size: 2em;
+            font-weight: bold;
+            color: #667eea;
+        }
+        
+        .stat-label {
+            font-size: 0.8em;
+            color: rgba(255,255,255,0.6);
+        }
+        
+        /* Board */
+        .board {
+            display: flex;
+            gap: 20px;
+            padding: 30px;
+            overflow-x: auto;
+            min-height: calc(100vh - 100px);
+        }
+        
+        .column {
+            min-width: 320px;
+            max-width: 320px;
+            background: rgba(255,255,255,0.03);
+            border-radius: 15px;
+            padding: 20px;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        
+        .column-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        
+        .column-title {
+            font-size: 1.1em;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .column-count {
+            background: rgba(255,255,255,0.1);
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 0.85em;
+        }
+        
+        .column-count.urgent { background: rgba(239,68,68,0.3); }
+        .column-count.active { background: rgba(59,130,246,0.3); }
+        .column-count.review { background: rgba(168,85,247,0.3); }
+        .column-count.done { background: rgba(34,197,94,0.3); }
+        
+        .add-task-btn {
+            background: none;
+            border: none;
+            color: rgba(255,255,255,0.5);
+            cursor: pointer;
+            font-size: 1.5em;
+            transition: all 0.3s;
+        }
+        
+        .add-task-btn:hover {
+            color: #667eea;
+            transform: scale(1.1);
+        }
+        
+        /* Cards */
+        .cards {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            min-height: 100px;
+        }
+        
+        .card {
+            background: rgba(255,255,255,0.05);
+            border-radius: 10px;
+            padding: 15px;
+            cursor: grab;
+            transition: all 0.3s;
+            border-left: 3px solid transparent;
+        }
+        
+        .card:hover {
+            background: rgba(255,255,255,0.08);
+            transform: translateY(-2px);
+        }
+        
+        .card.dragging {
+            opacity: 0.5;
+            transform: rotate(3deg);
+        }
+        
+        .card.priority-high { border-left-color: #ef4444; }
+        .card.priority-medium { border-left-color: #f59e0b; }
+        .card.priority-low { border-left-color: #22c55e; }
+        
+        .card-title {
+            font-weight: 500;
+            margin-bottom: 8px;
+            line-height: 1.4;
+        }
+        
+        .card-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.8em;
+            color: rgba(255,255,255,0.5);
+        }
+        
+        .card-labels {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+            margin-top: 10px;
+        }
+        
+        .card-label {
+            padding: 3px 8px;
+            border-radius: 5px;
+            font-size: 0.75em;
+            background: rgba(102,126,234,0.2);
+            color: #667eea;
+        }
+        
+        .card-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 12px;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        
+        .card:hover .card-actions {
+            opacity: 1;
+        }
+        
+        .card-action {
+            background: none;
+            border: none;
+            color: rgba(255,255,255,0.4);
+            cursor: pointer;
+            font-size: 0.9em;
+            transition: color 0.3s;
+        }
+        
+        .card-action:hover {
+            color: #667eea;
+        }
+        
+        .card-action.delete:hover {
+            color: #ef4444;
+        }
+        
+        /* Modal */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s;
+        }
+        
+        .modal-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .modal {
+            background: #1a1a2e;
+            border-radius: 15px;
+            padding: 30px;
+            width: 90%;
+            max-width: 500px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .modal h2 {
+            margin-bottom: 20px;
+            color: #667eea;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: rgba(255,255,255,0.7);
+            font-size: 0.9em;
+        }
+        
+        .form-group input,
+        .form-group textarea,
+        .form-group select {
+            width: 100%;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(255,255,255,0.05);
+            color: #fff;
+            font-size: 1em;
+        }
+        
+        .form-group input:focus,
+        .form-group textarea:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        .form-group textarea {
+            min-height: 100px;
+            resize: vertical;
+        }
+        
+        .form-row {
+            display: flex;
+            gap: 15px;
+        }
+        
+        .form-row .form-group {
+            flex: 1;
+        }
+        
+        .btn {
+            padding: 12px 25px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-size: 1em;
+            transition: all 0.3s;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #fff;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102,126,234,0.4);
+        }
+        
+        .btn-secondary {
+            background: rgba(255,255,255,0.1);
+            color: #fff;
+        }
+        
+        .btn-secondary:hover {
+            background: rgba(255,255,255,0.15);
+        }
+        
+        .modal-actions {
+            display: flex;
+            gap: 15px;
+            justify-content: flex-end;
+            margin-top: 25px;
+        }
+        
+        /* Labels */
+        .label-picker {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        
+        .label-option {
+            padding: 6px 12px;
+            border-radius: 15px;
+            font-size: 0.85em;
+            cursor: pointer;
+            border: 1px solid rgba(255,255,255,0.2);
+            transition: all 0.3s;
+        }
+        
+        .label-option:hover,
+        .label-option.selected {
+            border-color: transparent;
+        }
+        
+        .label-option.work { background: rgba(59,130,246,0.3); }
+        .label-option.work.selected { background: #3b82f6; }
+        
+        .label-option.personal { background: rgba(168,85,247,0.3); }
+        .label-option.personal.selected { background: #a855f7; }
+        
+        .label-option.study { background: rgba(34,197,94,0.3); }
+        .label-option.study.selected { background: #22c55e; }
+        
+        .label-option.urgent { background: rgba(239,68,68,0.3); }
+        .label-option.urgent.selected { background: #ef4444; }
+        
+        /* Priority selector */
+        .priority-picker {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .priority-option {
+            flex: 1;
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            cursor: pointer;
+            border: 1px solid rgba(255,255,255,0.2);
+            transition: all 0.3s;
+        }
+        
+        .priority-option:hover,
+        .priority-option.selected {
+            border-color: transparent;
+        }
+        
+        .priority-option.high { background: rgba(239,68,68,0.2); }
+        .priority-option.high.selected { background: #ef4444; }
+        
+        .priority-option.medium { background: rgba(245,158,11,0.2); }
+        .priority-option.medium.selected { background: #f59e0b; }
+        
+        .priority-option.low { background: rgba(34,197,94,0.2); }
+        .priority-option.low.selected { background: #22c55e; }
+        
+        /* Drag over state */
+        .column.drag-over {
+            background: rgba(102,126,234,0.1);
+            border: 2px dashed #667eea;
+        }
+        
+        /* Empty state */
+        .empty-state {
+            text-align: center;
+            padding: 30px;
+            color: rgba(255,255,255,0.3);
+        }
+        
+        /* Theme toggle */
+        .theme-toggle {
+            background: rgba(255,255,255,0.1);
+            border: none;
+            padding: 10px 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            color: #fff;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Lumino Kanban</h1>
+        <div class="header-stats">
+            <div class="stat">
+                <div class="stat-value" id="totalTasks">0</div>
+                <div class="stat-label">總任務</div>
+            </div>
+            <div class="stat">
+                <div class="stat-value" id="completedTasks">0</div>
+                <div class="stat-label">已完成</div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="board">
+        <!-- Backlog -->
+        <div class="column" data-column="backlog">
+            <div class="column-header">
+                <div class="column-title">
+                    📥 Backlog
+                    <span class="column-count" id="backlogCount">0</span>
+                </div>
+                <button class="add-task-btn" onclick="openModal('backlog')">+</button>
+            </div>
+            <div class="cards" id="backlogCards"></div>
+        </div>
+        
+        <!-- To Do -->
+        <div class="column" data-column="todo">
+            <div class="column-header">
+                <div class="column-title">
+                    📋 To Do
+                    <span class="column-count urgent" id="todoCount">0</span>
+                </div>
+                <button class="add-task-btn" onclick="openModal('todo')">+</button>
+            </div>
+            <div class="cards" id="todoCards"></div>
+        </div>
+        
+        <!-- In Progress -->
+        <div class="column" data-column="inprogress">
+            <div class="column-header">
+                <div class="column-title">
+                    🔄 In Progress
+                    <span class="column-count active" id="inprogressCount">0</span>
+                </div>
+                <button class="add-task-btn" onclick="openModal('inprogress')">+</button>
+            </div>
+            <div class="cards" id="inprogressCards"></div>
+        </div>
+        
+        <!-- Review -->
+        <div class="column" data-column="review">
+            <div class="column-header">
+                <div class="column-title">
+                    👀 Review
+                    <span class="column-count review" id="reviewCount">0</span>
+                </div>
+                <button class="add-task-btn" onclick="openModal('review')">+</button>
+            </div>
+            <div class="cards" id="reviewCards"></div>
+        </div>
+        
+        <!-- Done -->
+        <div class="column" data-column="done">
+            <div class="column-header">
+                <div class="column-title">
+                    ✅ Done
+                    <span class="column-count done" id="doneCount">0</span>
+                </div>
+                <button class="add-task-btn" onclick="openModal('done')">+</button>
+            </div>
+            <div class="cards" id="doneCards"></div>
+        </div>
+    </div>
+    
+    <!-- Add/Edit Modal -->
+    <div class="modal-overlay" id="taskModal">
+        <div class="modal">
+            <h2 id="modalTitle">新增任務</h2>
+            <form id="taskForm">
+                <input type="hidden" id="taskId">
+                <input type="hidden" id="taskColumn">
+                
+                <div class="form-group">
+                    <label>任務標題</label>
+                    <input type="text" id="taskTitle" placeholder="輸入任務標題..." required>
+                </div>
+                
+                <div class="form-group">
+                    <label>描述（可選）</label>
+                    <textarea id="taskDescription" placeholder="輸入任務描述..."></textarea>
+                </div>
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>優先級</label>
+                        <div class="priority-picker">
+                            <div class="priority-option high" data-priority="high" onclick="selectPriority('high')">高</div>
+                            <div class="priority-option medium" data-priority="medium" onclick="selectPriority('medium')">中</div>
+                            <div class="priority-option low" data-priority="low" onclick="selectPriority('low')">低</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label>標籤</label>
+                    <div class="label-picker">
+                        <div class="label-option work" data-label="work" onclick="toggleLabel('work')">工作</div>
+                        <div class="label-option personal" data-label="personal" onclick="toggleLabel('personal')">個人</div>
+                        <div class="label-option study" data-label="study" onclick="toggleLabel('study')">學習</div>
+                        <div class="label-option urgent" data-label="urgent" onclick="toggleLabel('urgent')">緊急</div>
+                    </div>
+                </div>
+                
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal()">取消</button>
+                    <button type="submit" class="btn btn-primary">儲存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <script>
+        // State
+        let tasks = JSON.parse(localStorage.getItem('luminoKanbanTasks')) || [];
+        let selectedLabels = [];
+        let selectedPriority = 'medium';
+        let editingTaskId = null;
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            renderAllTasks();
+            setupDragAndDrop();
+            document.getElementById('taskForm').addEventListener('submit', handleSubmit);
+        });
+        
+        // Render
+        function renderAllTasks() {
+            const columns = ['backlog', 'todo', 'inprogress', 'review', 'done'];
+            let total = 0;
+            let completed = 0;
+            
+            columns.forEach(col => {
+                const filtered = tasks.filter(t => t.column === col);
+                document.getElementById(`${col}Cards`).innerHTML = filtered.length ? 
+                    filtered.map(t => renderCard(t)).join('') : 
+                    '<div class="empty-state">拖曳任務到這裡</div>';
+                document.getElementById(`${col}Count`).textContent = filtered.length;
+                total += filtered.length;
+                if (col === 'done') completed = filtered.length;
+            });
+            
+            document.getElementById('totalTasks').textContent = total;
+            document.getElementById('completedTasks').textContent = completed;
+            
+            // Re-setup drag events
+            setupDragAndDrop();
+        }
+        
+        function renderCard(task) {
+            const labels = task.labels ? task.labels.map(l => `<span class="card-label">${l}</span>`).join('') : '';
+            return `
+                <div class="card priority-${task.priority}" draggable="true" data-id="${task.id}">
+                    <div class="card-title">${task.title}</div>
+                    ${task.description ? `<div style="font-size:0.85em;color:rgba(255,255,255,0.5);margin-top:5px;">${task.description}</div>` : ''}
+                    ${labels ? `<div class="card-labels">${labels}</div>` : ''}
+                    <div class="card-meta">
+                        <span>${task.priority === 'high' ? '🔴' : task.priority === 'medium' ? '🟡' : '🟢'} ${task.priority === 'high' ? '高' : task.priority === 'medium' ? '中' : '低'}</span>
+                    </div>
+                    <div class="card-actions">
+                        <button class="card-action" onclick="editTask('${task.id}')">編輯</button>
+                        <button class="card-action delete" onclick="deleteTask('${task.id}')">刪除</button>
+                    </div>
+                </div>
+            `;
+        }
+        
+        // Modal
+        function openModal(column, taskId = null) {
+            document.getElementById('taskModal').classList.add('active');
+            document.getElementById('taskColumn').value = column;
+            
+            if (taskId) {
+                editingTaskId = taskId;
+                document.getElementById('modalTitle').textContent = '編輯任務';
+                const task = tasks.find(t => t.id === taskId);
+                if (task) {
+                    document.getElementById('taskTitle').value = task.title;
+                    document.getElementById('taskDescription').value = task.description || '';
+                    document.getElementById('taskColumn').value = task.column;
+                    selectedPriority = task.priority;
+                    selectedLabels = task.labels || [];
+                    updatePriorityUI();
+                    updateLabelsUI();
+                }
+            } else {
+                editingTaskId = null;
+                document.getElementById('modalTitle').textContent = '新增任務';
+                document.getElementById('taskTitle').value = '';
+                document.getElementById('taskDescription').value = '';
+                selectedPriority = 'medium';
+                selectedLabels = [];
+                updatePriorityUI();
+                updateLabelsUI();
+            }
+        }
+        
+        function closeModal() {
+            document.getElementById('taskModal').classList.remove('active');
+            editingTaskId = null;
+        }
+        
+        function selectPriority(priority) {
+            selectedPriority = priority;
+            updatePriorityUI();
+        }
+        
+        function updatePriorityUI() {
+            document.querySelectorAll('.priority-option').forEach(el => {
+                el.classList.toggle('selected', el.dataset.priority === selectedPriority);
+            });
+        }
+        
+        function toggleLabel(label) {
+            const idx = selectedLabels.indexOf(label);
+            if (idx > -1) {
+                selectedLabels.splice(idx, 1);
+            } else {
+                selectedLabels.push(label);
+            }
+            updateLabelsUI();
+        }
+        
+        function updateLabelsUI() {
+            document.querySelectorAll('.label-option').forEach(el => {
+                el.classList.toggle('selected', selectedLabels.includes(el.dataset.label));
+            });
+        }
+        
+        // CRUD
+        function handleSubmit(e) {
+            e.preventDefault();
+            const title = document.getElementById('taskTitle').value.trim();
+            const description = document.getElementById('taskDescription').value.trim();
+            const column = document.getElementById('taskColumn').value;
+            
+            if (!title) return;
+            
+            if (editingTaskId) {
+                const task = tasks.find(t => t.id === editingTaskId);
+                if (task) {
+                    task.title = title;
+                    task.description = description;
+                    task.column = column;
+                    task.priority = selectedPriority;
+                    task.labels = [...selectedLabels];
+                }
+            } else {
+                tasks.push({
+                    id: Date.now().toString(),
+                    title,
+                    description,
+                    column,
+                    priority: selectedPriority,
+                    labels: [...selectedLabels],
+                    createdAt: new Date().toISOString()
+                });
+            }
+            
+            saveAndRender();
+            closeModal();
+        }
+        
+        function editTask(id) {
+            const task = tasks.find(t => t.id === id);
+            if (task) {
+                openModal(task.column, id);
+            }
+        }
+        
+        function deleteTask(id) {
+            if (confirm('確定要刪除這個任務嗎？')) {
+                tasks = tasks.filter(t => t.id !== id);
+                saveAndRender();
+            }
+        }
+        
+        function saveAndRender() {
+            localStorage.setItem('luminoKanbanTasks', JSON.stringify(tasks));
+            renderAllTasks();
+        }
+        
+        // Drag & Drop
+        function setupDragAndDrop() {
+            const cards = document.querySelectorAll('.card');
+            const columns = document.querySelectorAll('.column');
+            
+            cards.forEach(card => {
+                card.addEventListener('dragstart', handleDragStart);
+                card.addEventListener('dragend', handleDragEnd);
+            });
+            
+            columns.forEach(col => {
+                col.addEventListener('dragover', handleDragOver);
+                col.addEventListener('dragleave', handleDragLeave);
+                col.addEventListener('drop', handleDrop);
+            });
+        }
+        
+        let draggedTask = null;
+        
+        function handleDragStart(e) {
+            draggedTask = e.target;
+            e.target.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+        }
+        
+        function handleDragEnd(e) {
+            e.target.classList.remove('dragging');
+            document.querySelectorAll('.column').forEach(c => c.classList.remove('drag-over'));
+        }
+        
+        function handleDragOver(e) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            const column = e.target.closest('.column');
+            if (column) {
+                column.classList.add('drag-over');
+            }
+        }
+        
+        function handleDragLeave(e) {
+            const column = e.target.closest('.column');
+            if (column && !column.contains(e.relatedTarget)) {
+                column.classList.remove('drag-over');
+            }
+        }
+        
+        function handleDrop(e) {
+            e.preventDefault();
+            const column = e.target.closest('.column');
+            if (column && draggedTask) {
+                const taskId = draggedTask.dataset.id;
+                const newColumn = column.dataset.column;
+                const task = tasks.find(t => t.id === taskId);
+                if (task && task.column !== newColumn) {
+                    task.column = newColumn;
+                    saveAndRender();
+                }
+            }
+            document.querySelectorAll('.column').forEach(c => c.classList.remove('drag-over'));
+        }
+    </script>
+</body>
+</html>
