@@ -39,6 +39,37 @@
         .header-stats {
             display: flex;
             gap: 30px;
+            align-items: center;
+        }
+        
+        .save-btn {
+            background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+            color: #fff;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.95em;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.3s;
+            box-shadow: 0 4px 15px rgba(34,197,94,0.3);
+        }
+        
+        .save-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(34,197,94,0.4);
+        }
+        
+        .save-btn:active {
+            transform: translateY(0);
+        }
+        
+        .save-btn.saved {
+            background: linear-gradient(135deg, #64748b 0%, #475569 100%);
+            box-shadow: none;
         }
         
         .stat {
@@ -411,6 +442,9 @@
     <div class="header">
         <h1>Lumino Kanban</h1>
         <div class="header-stats">
+            <button class="save-btn" id="saveBtn" onclick="manualSave()">
+                💾 儲存
+            </button>
             <div class="stat">
                 <div class="stat-value" id="totalTasks">0</div>
                 <div class="stat-label">總任務</div>
@@ -537,6 +571,28 @@
         let selectedLabels = [];
         let selectedPriority = 'medium';
         let editingTaskId = null;
+        let hasUnsavedChanges = false;
+        
+        // Track changes
+        function markDirty() {
+            hasUnsavedChanges = true;
+            const btn = document.getElementById('saveBtn');
+            btn.classList.remove('saved');
+            btn.innerHTML = '💾 儲存';
+        }
+        
+        // Manual save
+        function manualSave() {
+            localStorage.setItem('luminoKanbanTasks', JSON.stringify(tasks));
+            hasUnsavedChanges = false;
+            const btn = document.getElementById('saveBtn');
+            btn.classList.add('saved');
+            btn.innerHTML = '✅ 已儲存';
+            setTimeout(() => {
+                btn.innerHTML = '💾 儲存';
+                btn.classList.remove('saved');
+            }, 2000);
+        }
         
         // Initialize
         document.addEventListener('DOMContentLoaded', () => {
@@ -678,6 +734,7 @@
                 });
             }
             
+            markDirty();
             saveAndRender();
             closeModal();
         }
@@ -692,6 +749,7 @@
         function deleteTask(id) {
             if (confirm('確定要刪除這個任務嗎？')) {
                 tasks = tasks.filter(t => t.id !== id);
+                markDirty();
                 saveAndRender();
             }
         }
@@ -756,6 +814,7 @@
                 const task = tasks.find(t => t.id === taskId);
                 if (task && task.column !== newColumn) {
                     task.column = newColumn;
+                    markDirty();
                     saveAndRender();
                 }
             }
